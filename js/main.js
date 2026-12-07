@@ -35,53 +35,61 @@
     reveals.forEach(function (el) { io.observe(el); });
   } else reveals.forEach(function (el) { el.classList.add('in'); });
 
-  /* ---- home slider ---- */
+  /* ---- home banner slider ---- */
   var hero = $('.hero');
   if (hero) {
-    var slides = $$('.slide', hero), tabs = $$('.tab', hero), now = 0, startX = null, startY = null;
-    var go = function (n) {
-      var before = now;
-      now = (n + slides.length) % slides.length;
-      slides.forEach(function (s, i) {
-        s.classList.toggle('was', i === before && before !== now); // stays underneath while the new one wipes in
-        s.classList.toggle('is-active', i === now);
-        s.setAttribute('aria-hidden', i !== now);
+    var hTrack = $('.hero-track', hero), hSlides = $$('.hero-slide', hero), hDots = $$('.hero-dot', hero);
+    var hPrev = $('.hero-arrow--prev', hero), hNext = $('.hero-arrow--next', hero);
+    var now = 0, startX = null, startY = null, timer = null, paused = false;
+    if (hTrack && hSlides.length > 1) {
+      var stopAuto = function () { if (timer) { clearInterval(timer); timer = null; } };
+      var startAuto = function () {
+        stopAuto();
+        if (!reduce && !paused) timer = setInterval(function () { go(now + 1); }, 5500);
+      };
+      var go = function (n) {
+        now = (n + hSlides.length) % hSlides.length;
+        hTrack.style.transform = 'translate3d(' + (-now * 100) + '%,0,0)';
+        hSlides.forEach(function (s, i) {
+          s.classList.toggle('is-active', i === now);
+          s.setAttribute('aria-hidden', String(i !== now));
+        });
+        hDots.forEach(function (d, i) {
+          var active = i === now;
+          d.classList.toggle('is-active', active);
+          d.setAttribute('aria-selected', String(active));
+        });
+      };
+      hDots.forEach(function (d, i) { d.addEventListener('click', function () { go(i); startAuto(); }); });
+      if (hPrev) hPrev.addEventListener('click', function () { go(now - 1); startAuto(); });
+      if (hNext) hNext.addEventListener('click', function () { go(now + 1); startAuto(); });
+      hero.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowRight') { go(now + 1); startAuto(); }
+        if (e.key === 'ArrowLeft') { go(now - 1); startAuto(); }
       });
-      tabs.forEach(function (t, i) {
-        t.classList.remove('is-active');
-        t.setAttribute('aria-current', i === now);
-      });
-      void tabs[now].offsetWidth; // restart the progress bar
-      tabs[now].classList.add('is-active');
-    };
-    tabs.forEach(function (t, i) { t.addEventListener('click', function () { go(i); }); });
-    // the progress bar is the timer, so pausing the bar pauses the slider
-    hero.addEventListener('animationend', function (e) { if (e.animationName === 'fill') go(now + 1); });
-    $('.prev', hero).addEventListener('click', function () { go(now - 1); });
-    $('.next', hero).addEventListener('click', function () { go(now + 1); });
-    hero.addEventListener('keydown', function (e) {
-      if (e.key === 'ArrowRight') go(now + 1);
-      if (e.key === 'ArrowLeft') go(now - 1);
-    });
-    hero.addEventListener('touchstart', function (e) {
-      if (e.touches.length !== 1 || e.target.closest('.hero-controls')) { startX = null; startY = null; return; }
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
-    }, { passive: true });
-    hero.addEventListener('touchend', function (e) {
-      if (startX === null || !e.changedTouches.length) return;
-      var dx = e.changedTouches[0].clientX - startX;
-      var dy = e.changedTouches[0].clientY - startY;
-      startX = null;
-      startY = null;
-      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.25) go(now + (dx < 0 ? 1 : -1));
-    }, { passive: true });
-    hero.addEventListener('touchcancel', function () { startX = null; startY = null; }, { passive: true });
-    $$('.slide-text', hero).forEach(function (el) {
-      el.addEventListener('focusin', function () { hero.classList.add('paused'); });
-      el.addEventListener('focusout', function () { hero.classList.remove('paused'); });
-    });
-    go(0);
+      hero.addEventListener('mouseenter', function () { paused = true; stopAuto(); });
+      hero.addEventListener('mouseleave', function () { paused = false; startAuto(); });
+      hero.addEventListener('focusin', function () { paused = true; stopAuto(); });
+      hero.addEventListener('focusout', function () { paused = false; startAuto(); });
+      hero.addEventListener('touchstart', function (e) {
+        if (e.touches.length !== 1 || e.target.closest('.hero-arrow, .hero-dots')) { startX = null; startY = null; return; }
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        stopAuto();
+      }, { passive: true });
+      hero.addEventListener('touchend', function (e) {
+        if (startX === null || !e.changedTouches.length) { startAuto(); return; }
+        var dx = e.changedTouches[0].clientX - startX;
+        var dy = e.changedTouches[0].clientY - startY;
+        startX = null;
+        startY = null;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) go(now + (dx < 0 ? 1 : -1));
+        startAuto();
+      }, { passive: true });
+      hero.addEventListener('touchcancel', function () { startX = null; startY = null; startAuto(); }, { passive: true });
+      go(0);
+      startAuto();
+    }
   }
 
   /* ---- bag showcase click carousel ---- */
@@ -168,7 +176,7 @@
 
   /* ---- parallax engine ---- */
   var progress = $('.progress');
-  var items = [], layers = $('.layers'), marquee = $('.marquee div');
+  var items = [], layers = $('.layers');
   var vh = 0, target = window.scrollY, current = target, mx = 0, my = 0, cmx = 0, cmy = 0, running = false;
 
   function top(el) { return el.getBoundingClientRect().top + window.scrollY; }
@@ -223,7 +231,6 @@
       $('.stack', layers).style.setProperty('--p', open.toFixed(3));
       $$('.steps li', layers).forEach(function (li, n) { li.classList.toggle('on', p >= n * 0.22); });
     }
-    if (marquee) marquee.style.transform = 'translate3d(' + (-(current * 0.35) % (marquee.scrollWidth / 2)).toFixed(1) + 'px,0,0)';
   }
 
   function frame() {
